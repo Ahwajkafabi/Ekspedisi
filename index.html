@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ekspedisi TOKO BETE</title>
+
+<style>
+body { font-family: Arial; background:#f4f6f8; margin:0; }
+
+.container {
+  max-width:850px;
+  margin:20px auto;
+  background:#fff;
+  padding:20px;
+  border-radius:12px;
+  box-shadow:0 8px 20px rgba(0,0,0,0.1);
+}
+
+h1 { text-align:center; color:#1976d2; }
+
+input, select, button {
+  width:100%;
+  padding:10px;
+  margin-top:8px;
+  border-radius:8px;
+  border:1px solid #ccc;
+}
+
+button { background:#1976d2; color:white; border:none; }
+
+.tabs button { width:32%; }
+
+.section { margin-top:20px; }
+
+.item {
+  margin-top:10px;
+  padding:10px;
+  background:#fff;
+  border-radius:10px;
+  box-shadow:0 2px 5px rgba(0,0,0,0.05);
+}
+
+.item img {
+  width:100%;
+  max-height:220px;
+  object-fit:cover;
+  border-radius:10px;
+  margin-top:6px;
+}
+
+.meta {
+  font-size:13px;
+  color:#555;
+}
+
+.hidden { display:none; }
+</style>
+</head>
+
+<body>
+
+<div class="container">
+<h1>Ekspedisi TOKO BETE</h1>
+
+<div class="tabs">
+  <button onclick="showTab('input')">Input</button>
+  <button onclick="showTab('riwayat')">Riwayat</button>
+  <button onclick="showTab('laporan')">Laporan</button>
+</div>
+
+<!-- INPUT -->
+<div id="input" class="section">
+
+<input id="resi" placeholder="No Resi">
+
+<select id="step">
+  <option value="0">Kurir Ambil Paket</option>
+  <option value="1">Driver Perjalanan ke Gudang</option>
+  <option value="2">Sedang Transit di Gudang</option>
+  <option value="3">Kurir Antar Paket ke Penerima</option>
+  <option value="4">Paket Diterima</option>
+</select>
+
+<input id="nama" placeholder="Nama Petugas (Kurir/Driver/Admin Gudang)">
+
+<input type="file" accept="image/*" capture="environment" onchange="loadFoto(event)">
+
+<button onclick="simpan()">Simpan Data</button>
+
+</div>
+
+<!-- RIWAYAT -->
+<div id="riwayat" class="section hidden"></div>
+
+<!-- LAPORAN -->
+<div id="laporan" class="section hidden">
+
+<h3>🔍 Filter Laporan</h3>
+<input id="searchL" placeholder="Cari Resi / Status / Petugas..." oninput="renderLaporan()">
+
+<div id="laporanContent"></div>
+
+</div>
+
+</div>
+
+<script>
+
+let db = JSON.parse(localStorage.getItem("exp_db") || "[]");
+let foto = "";
+
+/* CAMERA */
+function loadFoto(e){
+  let r = new FileReader();
+  r.onload = () => foto = r.result;
+  r.readAsDataURL(e.target.files[0]);
+}
+
+/* SIMPAN */
+function simpan(){
+
+  if(!resi.value || !nama.value || !foto){
+    alert("Lengkapi data!");
+    return;
+  }
+
+  db.push({
+    resi: resi.value,
+    step: parseInt(step.value),
+    nama: nama.value,
+    foto: foto,
+    waktu: new Date()
+  });
+
+  localStorage.setItem("exp_db", JSON.stringify(db));
+
+  alert("Data tersimpan!");
+
+  foto = "";
+  renderRiwayat();
+  renderLaporan();
+}
+
+/* STEP */
+function getStep(s){
+  return [
+    "Kurir Ambil Paket",
+    "Perjalanan ke Gudang",
+    "Di Gudang",
+    "Kurir Antar Paket",
+    "Paket Diterima"
+  ][s];
+}
+
+/* FILTER WAKTU */
+function isToday(d){
+  return new Date(d.waktu).toDateString() === new Date().toDateString();
+}
+
+function isMonth(d){
+  let a = new Date(d.waktu);
+  let b = new Date();
+  return a.getMonth() === b.getMonth() && a.getFullYear() === b.getFullYear();
+}
+
+function isYear(d){
+  return new Date(d.waktu).getFullYear() === new Date().getFullYear();
+}
+
+/* SEARCH MATCH */
+function match(d, q){
+  q = q.toLowerCase();
+  return (
+    d.resi.toLowerCase().includes(q) ||
+    getStep(d.step).toLowerCase().includes(q) ||
+    d.nama.toLowerCase().includes(q)
+  );
+}
+
+/* RIWAYAT */
+function renderRiwayat(){
+
+  let html = "<h3>📦 Riwayat Paket</h3>";
+
+  db.slice().reverse().forEach(d=>{
+    html += `
+    <div class="item">
+      <b>📦 ${d.resi}</b><br>
+      🚚 ${getStep(d.step)}<br>
+      👤 ${d.nama}<br>
+      <div class="meta">🕒 ${new Date(d.waktu).toLocaleString()}</div>
+      <img src="${d.foto}">
+    </div>`;
+  });
+
+  document.getElementById("riwayat").innerHTML = html;
+}
+
+/* LAPORAN FIX (INPUT TIDAK HILANG FOCUS) */
+function renderLaporan(){
+
+  let q = document.getElementById("searchL").value || "";
+
+  let harian = db.filter(isToday).filter(d => match(d,q));
+  let bulanan = db.filter(isMonth).filter(d => match(d,q));
+  let tahunan = db.filter(isYear).filter(d => match(d,q));
+
+  let html = "";
+
+  html += "<h3>📅 Harian</h3>";
+  html += renderList(harian);
+
+  html += "<h3>📆 Bulanan</h3>";
+  html += renderList(bulanan);
+
+  html += "<h3>🗓️ Tahunan</h3>";
+  html += renderList(tahunan);
+
+  document.getElementById("laporanContent").innerHTML = html;
+}
+
+/* LIST */
+function renderList(data){
+
+  if(data.length === 0) return "<p>Tidak ada data</p>";
+
+  let html = "";
+
+  data.slice().reverse().forEach(d=>{
+    html += `
+    <div class="item">
+      <b>📦 ${d.resi}</b><br>
+      🚚 ${getStep(d.step)}<br>
+      👤 ${d.nama}<br>
+      <div class="meta">🕒 ${new Date(d.waktu).toLocaleString()}</div>
+      <img src="${d.foto}">
+    </div>`;
+  });
+
+  return html;
+}
+
+/* TAB */
+function showTab(id){
+
+  input.classList.add("hidden");
+  riwayat.classList.add("hidden");
+  laporan.classList.add("hidden");
+
+  document.getElementById(id).classList.remove("hidden");
+
+  if(id=="riwayat") renderRiwayat();
+  if(id=="laporan") renderLaporan();
+}
+
+/* INIT */
+renderRiwayat();
+renderLaporan();
+
+</script>
+
+</body>
+</html>
